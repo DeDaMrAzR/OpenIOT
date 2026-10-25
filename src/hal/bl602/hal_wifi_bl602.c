@@ -8,6 +8,7 @@
 #include <easyflash.h>
 
 #include <wifi_mgmr_ext.h>
+#include "lwip/netif.h"
 #if PLATFORM_BL_NEW
 #include "async_event.h"
 #define input_event_t async_input_event_t
@@ -283,6 +284,7 @@ static void wifi_event_handler(input_event_t* event, void* private_data)
 		}
 		break;
 
+#if !PLATFORM_BL_NEW
 		case CODE_WIFI_CMD_RECONNECT:
 		case CODE_WIFI_ON_PRE_GOT_IP:
 		case CODE_WIFI_ON_PROV_SSID:
@@ -296,10 +298,12 @@ static void wifi_event_handler(input_event_t* event, void* private_data)
 		case CODE_WIFI_ON_AP_STA_ADD:
 		case CODE_WIFI_ON_AP_STA_DEL:
 			break;
+#endif
 		default:
-		{
+#if !PLATFORM_BL_NEW
 			printf("[APP] [EVT] Unknown code %u\r\n", (unsigned int)code);
-		}
+#endif
+			break;
 	}
 }
 
@@ -310,6 +314,22 @@ void HAL_WiFi_SetupStatusCallback(void (*cb)(int code))
 #if !PLATFORM_BL_NEW
 	aos_register_event_filter(EV_WIFI, wifi_event_handler, NULL);
 #endif
+}
+
+static void set_sta_hostname(void)
+{
+	const char* hostname = CFG_GetOpenBekenHostName();
+	if (!hostname || !hostname[0]) {
+		return;
+	}
+#if PLATFORM_BL616
+	struct netif* netif = fhost_to_net_if(MGMR_VIF_STA);
+#else
+	struct netif* netif = wifi_mgmr_sta_netif_get();
+#endif
+	if (netif) {
+		netif_set_hostname(netif, hostname);
+	}
 }
 
 void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
@@ -335,6 +355,7 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 	if(g_powersave) wifi_mgmr_sta_ps_exit();
 
 	wifi_interface_t wifi_interface = wifi_mgmr_sta_enable();
+	set_sta_hostname();
 	wifi_mgmr_sta_connect_mid(wifi_interface,
 		(char*)ssid,
 		(char*)psk,
@@ -343,6 +364,7 @@ void HAL_ConnectToWiFi(const char* ssid, const char* psk, obkStaticIP_t* ip)
 		ip->localIPAddr[0] == 0 ? 1 : 0,
 		WIFI_CONNECT_PMF_CAPABLE);
 #else
+	set_sta_hostname();
 	wifi_sta_connect((char*)ssid, (char*)psk, NULL, NULL, 1, 0, 0, ip->localIPAddr[0] == 0 ? 1 : 0);
 #endif
 
@@ -428,6 +450,7 @@ void HAL_FastConnectToWiFi(const char* oob_ssid, const char* connect_key, obkSta
 		if(g_powersave) wifi_mgmr_sta_ps_exit();
 		wifi_interface_t wifi_interface;
 		wifi_interface = wifi_mgmr_sta_enable();
+		set_sta_hostname();
 		wifi_mgmr_sta_connect_ext(wifi_interface, (char*)oob_ssid, (char*)connect_key, &ext_param);
 		g_bAccessPointMode = 0;
 		return;

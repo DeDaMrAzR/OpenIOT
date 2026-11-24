@@ -186,6 +186,16 @@ void HAL_PIN_PWM_Update(int index, float value)
 	if(pin->pwm == NULL) return;
 #endif
 	pwmout_write(pin->pwm, value / 100);
+#if ENABLE_DRIVER_IR_PROXY && (PLATFORM_RTL8710B || PLATFORM_RTL8720D)
+	if(PIN_GetPinRoleForPinIndex(index) == IOR_IRSend)
+	{
+		// CCR=0 still emits a one-clock pulse on RTL8710B; disable zero-duty output.
+		if(value <= 0)
+			pwmout_stop(pin->pwm);
+		else
+			pwmout_start(pin->pwm);
+	}
+#endif
 }
 
 unsigned int HAL_GetGPIOPin(int index)

@@ -106,20 +106,39 @@ int mqtt_rx_buffer_tail;
 int mqtt_rx_buffer_count;
 unsigned char temp_topic[128];
 unsigned char temp_data[2048];
+static bool mqtt_partial = false;
+static int mqtt_len_pos = 0;
+static int mqtt_partial_bytes = 0;
+static int mqtt_partial_start_head;
+static bool mqtt_first_fragment;
+static bool mqtt_drop_publish;
 
-int addLenData(int len, const unsigned char *data){
-	mqtt_rx_buffer[mqtt_rx_buffer_head] = (len >> 8) & 0xff;
-	mqtt_rx_buffer_head = (mqtt_rx_buffer_head + 1) % MQTT_RX_BUFFER_MAX;
-	mqtt_rx_buffer_count++;
-	mqtt_rx_buffer[mqtt_rx_buffer_head] = (len) & 0xff;
-	mqtt_rx_buffer_head = (mqtt_rx_buffer_head + 1) % MQTT_RX_BUFFER_MAX;
-	mqtt_rx_buffer_count++;
-	for (int i = 0; i < len; i++){
+int addLenData(int len, const unsigned char* data, bool add_len)
+{
+	int required = len + (add_len ? 2 : 0);
+
+	if(required > (MQTT_RX_BUFFER_MAX - 1) - mqtt_rx_buffer_count)
+		return -1;
+
+	if(add_len)
+	{
+		mqtt_rx_buffer[mqtt_rx_buffer_head] = (len >> 8) & 0xff;
+		mqtt_rx_buffer_head = (mqtt_rx_buffer_head + 1) % MQTT_RX_BUFFER_MAX;
+		mqtt_rx_buffer_count++;
+
+		mqtt_rx_buffer[mqtt_rx_buffer_head] = len & 0xff;
+		mqtt_rx_buffer_head = (mqtt_rx_buffer_head + 1) % MQTT_RX_BUFFER_MAX;
+		mqtt_rx_buffer_count++;
+	}
+
+	for(int i = 0; i < len; i++)
+	{
 		mqtt_rx_buffer[mqtt_rx_buffer_head] = data[i];
 		mqtt_rx_buffer_head = (mqtt_rx_buffer_head + 1) % MQTT_RX_BUFFER_MAX;
 		mqtt_rx_buffer_count++;
 	}
-	return len + 2;
+
+	return required;
 }
 
 int getLenData(int *len, unsigned char *data, int maxlen){
@@ -204,24 +223,83 @@ static void MQTT_RX_Mutex_Free()
 // NOTE: this function is now public, but only because my unit tests
 // system can use it to spoof MQTT packets to check if MQTT commands
 // are working...
-int MQTT_Post_Received(const char *topic, int topiclen, const unsigned char *data, int datalen){
+static void MQTT_DiscardPartial(void)
+{
+	if (!mqtt_partial) {
+		return;
+	}
+	mqtt_rx_buffer_head = mqtt_partial_start_head;
+	mqtt_rx_buffer_count -= mqtt_partial_bytes;
+	mqtt_partial = false;
+	mqtt_partial_bytes = 0;
+}
+
+static int MQTT_Post_ReceivedFragment(const char *topic, int topiclen, const unsigned char *data, int datalen, bool first, bool complete)
+{
 	// The TCP/IP callback only shares this ring buffer with our command task.
 	if (!MQTT_RX_Mutex_Take(100)) {
 		return 0;
 	}
-	if ((MQTT_RX_BUFFER_MAX - 1 - mqtt_rx_buffer_count) < topiclen + datalen + 2 + 2){
-		addLogAdv(LOG_ERROR, LOG_FEATURE_MQTT, "MQTT_rx buffer overflow for topic %s", topic);
+
+	if (first) {
+		MQTT_DiscardPartial();
+		mqtt_partial_start_head = mqtt_rx_buffer_head;
+		mqtt_partial = true;
+		if (topiclen < 0 || topiclen >= (int)sizeof(temp_topic) ||
+			datalen < 0 || datalen >= (int)sizeof(temp_data)) {
+			goto fail;
+		}
+		int written = addLenData(topiclen, (const unsigned char *)topic, true);
+		if (written < 0) {
+			goto fail;
+		}
+		mqtt_partial_bytes = written;
+		mqtt_len_pos = mqtt_rx_buffer_head;
+		written = addLenData(datalen, data, true);
+		if (written < 0) {
+			goto fail;
+		}
+		mqtt_partial_bytes += written;
 	} else {
-		addLenData(topiclen, (unsigned char *)topic);
-		addLenData(datalen, data);
+		if (!mqtt_partial) {
+			goto fail;
+		}
+		int total = ((int)mqtt_rx_buffer[mqtt_len_pos] << 8) |
+			mqtt_rx_buffer[(mqtt_len_pos + 1) % MQTT_RX_BUFFER_MAX];
+		if (datalen < 0 || datalen >= (int)sizeof(temp_data) - total) {
+			goto fail;
+		}
+		int written = addLenData(datalen, data, false);
+		if (written < 0) {
+			goto fail;
+		}
+		mqtt_partial_bytes += written;
+		total += datalen;
+		mqtt_rx_buffer[mqtt_len_pos] = (total >> 8) & 0xff;
+		mqtt_rx_buffer[(mqtt_len_pos + 1) % MQTT_RX_BUFFER_MAX] = total & 0xff;
+	}
+
+	mqtt_partial = !complete;
+	if (complete) {
+		mqtt_partial_bytes = 0;
 	}
 	MQTT_RX_Mutex_Free();
 
-
 #if defined(PLATFORM_BEKEN) || defined(PLATFORM_ARMINO)
-	MQTT_TriggerRead();
+	if (complete) {
+		MQTT_TriggerRead();
+	}
 #endif
 	return 1;
+
+fail:
+	MQTT_DiscardPartial();
+	MQTT_RX_Mutex_Free();
+	return 0;
+}
+
+int MQTT_Post_Received(const char *topic, int topiclen, const unsigned char *data, int datalen) {
+	return MQTT_Post_ReceivedFragment(topic, topiclen, data, datalen, true, true);
 }
 int MQTT_Post_Received_Str(const char *topic, const char *data) {
 	return MQTT_Post_Received(topic, strlen(topic), (const unsigned char*)data, strlen(data));
@@ -231,7 +309,8 @@ int get_received(char **topic, int *topiclen, unsigned char **data, int *datalen
 	if (!MQTT_RX_Mutex_Take(100)) {
 		return 0;
 	}
-	if (mqtt_rx_buffer_tail != mqtt_rx_buffer_head){
+	int complete_head = mqtt_partial ? mqtt_partial_start_head : mqtt_rx_buffer_head;
+	if (mqtt_rx_buffer_tail != complete_head){
 		getLenData(topiclen, temp_topic, sizeof(temp_topic)-1);
 		temp_topic[*topiclen] = 0;
 		getLenData(datalen, temp_data, sizeof(temp_data)-1);
@@ -441,6 +520,7 @@ void MQTT_ClearCallbacks() {
 			callbacks[i] = 0;
 		}
 	}
+	numCallbacks = 0;
 }
 // this can REPLACE callbacks, since we MAY wish to change the root topic....
 // in which case we would re-resigster all callbacks?
@@ -474,56 +554,59 @@ int MQTT_RegisterCallback(const char* basetopic, const char* subscriptiontopic, 
 	if (index >= MAX_MQTT_CALLBACKS) {
 		return -4;
 	}
-	if (!callbacks[index]) {
-		callbacks[index] = (mqtt_callback_t*)os_malloc(sizeof(mqtt_callback_t));
-		if (callbacks[index] != 0) {
-			memset(callbacks[index], 0, sizeof(mqtt_callback_t));
+	mqtt_callback_t *entry = callbacks[index];
+	if (!entry) {
+		entry = (mqtt_callback_t *)os_malloc(sizeof(*entry));
+		if (!entry) {
+			return -2;
 		}
-	}
-	if (!callbacks[index]) {
-		return -2;
-	}
-	if (!callbacks[index]->topic || strcmp(callbacks[index]->topic, basetopic)) {
-		if (callbacks[index]->topic) {
-			os_free(callbacks[index]->topic);
-		}
-		callbacks[index]->topic = (char*)os_malloc(strlen(basetopic) + 1);
-		if (!callbacks[index]->topic) {
-			os_free(callbacks[index]);
-			return -3;
-		}
-		strcpy(callbacks[index]->topic, basetopic);
+		memset(entry, 0, sizeof(*entry));
 	}
 
-	if (!callbacks[index]->subscriptionTopic || strcmp(callbacks[index]->subscriptionTopic, subscriptiontopic)) {
-		if (callbacks[index]->subscriptionTopic) {
-			os_free(callbacks[index]->subscriptionTopic);
+	char *newTopic = NULL;
+	char *newSubscription = NULL;
+	if (!entry->topic || strcmp(entry->topic, basetopic)) {
+		newTopic = (char *)os_malloc(strlen(basetopic) + 1);
+		if (!newTopic) {
+			goto allocation_failed;
 		}
-		callbacks[index]->subscriptionTopic = (char*)os_malloc(strlen(subscriptiontopic) + 1);
-		callbacks[index]->subscriptionTopic[0] = '\0';
-		if (!callbacks[index]->subscriptionTopic) {
-			os_free(callbacks[index]->topic);
-			os_free(callbacks[index]);
-			return -3;
+		strcpy(newTopic, basetopic);
+	}
+	if (!entry->subscriptionTopic || strcmp(entry->subscriptionTopic, subscriptiontopic)) {
+		newSubscription = (char *)os_malloc(strlen(subscriptiontopic) + 1);
+		if (!newSubscription) {
+			goto allocation_failed;
 		}
+		strcpy(newSubscription, subscriptiontopic);
 
 		// find out if this subscription is new.
 		for (i = 0; i < numCallbacks; i++) {
-			if (callbacks[i]) {
-				if (callbacks[i]->subscriptionTopic &&
-					!strcmp(callbacks[i]->subscriptionTopic, subscriptiontopic)) {
-					break;
-				}
+			if (callbacks[i] && callbacks[i]->subscriptionTopic &&
+				!strcmp(callbacks[i]->subscriptionTopic, subscriptiontopic)) {
+				break;
 			}
 		}
-		strcpy(callbacks[index]->subscriptionTopic, subscriptiontopic);
 		// if this subscription is new, must reconnect
 		if (i == numCallbacks) {
 			subscribechange++;
 		}
 	}
 
-	callbacks[index]->callback = callback;
+	if (newTopic) {
+		if (entry->topic) {
+			os_free(entry->topic);
+		}
+		entry->topic = newTopic;
+	}
+	if (newSubscription) {
+		if (entry->subscriptionTopic) {
+			os_free(entry->subscriptionTopic);
+		}
+		entry->subscriptionTopic = newSubscription;
+	}
+	entry->callback = callback;
+	entry->ID = ID;
+	callbacks[index] = entry;
 	if (index == numCallbacks) {
 		numCallbacks++;
 	}
@@ -535,6 +618,18 @@ int MQTT_RegisterCallback(const char* basetopic, const char* subscriptiontopic, 
 	}
 	// success
 	return 0;
+
+allocation_failed:
+	if (newTopic) {
+		os_free(newTopic);
+	}
+	if (newSubscription) {
+		os_free(newSubscription);
+	}
+	if (!callbacks[index]) {
+		os_free(entry);
+	}
+	return -3;
 }
 
 int MQTT_RemoveCallback(int ID) {
@@ -603,104 +698,77 @@ const char* MQTT_RemoveClientFromTopic(const char* topic, const char *prefix) {
 	}
 	return p2;
 }
-bool stribegins(const char *str, const char *needle) {
-	int l = strlen(needle);
-	return !wal_strnicmp(str, needle, l);
+static int MQTT_ParseChannelTopic(const char *p, const char *suffix) {
+	int channel = 0;
+
+	if (p == NULL || *p < '0' || *p > '9') {
+		return -1;
+	}
+	do {
+		int digit = *p - '0';
+		if (digit >= CHANNEL_MAX || channel > (CHANNEL_MAX - 1 - digit) / 10) {
+			return -1;
+		}
+		channel = channel * 10 + digit;
+		p++;
+	} while (*p >= '0' && *p <= '9');
+
+	return strcmp(p, suffix) == 0 ? channel : -1;
 }
+
 // this accepts obkXXXXXX/<chan>/get to request channel publish
 int channelGet(obk_mqtt_request_t* request) {
-	//int len = request->receivedLen;
-	int channel = 0;
-	const char* p;
+	const char *p = MQTT_RemoveClientFromTopic(request->topic, 0);
+	int channel = MQTT_ParseChannelTopic(p, "/get");
 
-	// we only support here publishes with emtpy value, otherwise we would get into
-	// a loop where we receive a get, and then send get reply with val, and receive our own get
+	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelGet topic %s with arg %s", request->topic, request->received);
+
+	// A reply can come back on the same topic. Preserve callback pass-through.
 	if (request->receivedLen) {
-		return 1;
-	}
-
-	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelGet topic %i with arg %s", request->topic, request->received);
-
-	p = MQTT_RemoveClientFromTopic(request->topic,0);
-
-	if (p == NULL) {
 		return 0;
 	}
+	if (channel >= 0) {
+		MQTT_ChannelPublish(channel, 0);
+		return 1;
+	}
 
-	addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelGet part topic %s", p);
 #if ENABLE_LED_BASIC
-	if (stribegins(p, "led_enableAll")) {
-		LED_SendEnableAllState();
-		return 1;
-	}
-	if (stribegins(p, "led_dimmer")) {
-		LED_SendDimmerChange();
-		return 1;
-	}
-	if (stribegins(p, "led_temperature")) {
-		sendTemperatureChange();
-		return 1;
-	}
-	if (stribegins(p, "led_finalcolor_rgb")) {
-		sendFinalColor();
-		return 1;
-	}
-	if (stribegins(p, "led_basecolor_rgb")) {
-		sendColorChange();
-		return 1;
+	static const struct {
+		const char *name;
+		OBK_Publish_Result (*publish)(void);
+	} ledGetters[] = {
+		{"led_enableAll", LED_SendEnableAllState},
+		{"led_dimmer", LED_SendDimmerChange},
+		{"led_temperature", sendTemperatureChange},
+		{"led_finalcolor_rgb", sendFinalColor},
+		{"led_basecolor_rgb", sendColorChange},
+	};
+
+	const char *suffix = p ? strchr(p, '/') : NULL;
+	if (suffix != NULL && strcmp(suffix, "/get") == 0) {
+		size_t len = suffix - p;
+		for (size_t i = 0; i < sizeof(ledGetters) / sizeof(ledGetters[0]); i++) {
+			if (len == strlen(ledGetters[i].name) && !wal_strnicmp(p, ledGetters[i].name, len)) {
+				ledGetters[i].publish();
+				return 1;
+			}
+		}
 	}
 #endif
 
-	// atoi won't parse any non-decimal chars, so it should skip over the rest of the topic.
-	channel = atoi(p);
-
-	//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelGet channel %i", channel);
-
-	// if channel out of range, stop here.
-	if ((channel < 0) || (channel > 32)) {
-		return 0;
-	}
-
-	MQTT_ChannelPublish(channel, 0);
-
-	// return 1 to stop processing callbacks here.
-	// return 0 to allow later callbacks to process this topic.
-	return 1;
+	return 0;
 }
+
 // this accepts obkXXXXXX/<chan>/set to receive data to set channels
 int channelSet(obk_mqtt_request_t* request) {
-	//int len = request->receivedLen;
-	int channel = 0;
+	int channel;
 	int iValue = 0;
-	const char* p;
 	const char *argument;
 
-	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelSet topic %i with arg %s", request->topic, request->received);
+	addLogAdv(LOG_DEBUG, LOG_FEATURE_MQTT, "channelSet topic %s with arg %s", request->topic, request->received);
 
-	p = MQTT_RemoveClientFromTopic(request->topic,0);
-
-	if (p == NULL) {
-		return 0;
-	}
-
-	//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelSet part topic %s", p);
-
-	// atoi won't parse any non-decimal chars, so it should skip over the rest of the topic.
-	channel = atoi(p);
-
-	//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelSet channel %i", channel);
-
-	// if channel out of range, stop here.
-	if ((channel < 0) || (channel > CHANNEL_MAX)) {
-		return 0;
-	}
-
-	// make sure the topic ends with '/set'.
-	p = strchr(p, '/');
-
-	// if not /set, then stop here
-	if (strcmp(p, "/set")) {
-		//addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "channelSet NOT 'set'");
+	channel = MQTT_ParseChannelTopic(MQTT_RemoveClientFromTopic(request->topic, 0), "/set");
+	if (channel < 0) {
 		return 0;
 	}
 
@@ -1044,7 +1112,7 @@ static void mqtt_incoming_data_cb(void* arg, const u8_t* data, u16_t len, u8_t f
 	//const struct mqtt_connect_client_info_t* client_info = (const struct mqtt_connect_client_info_t*)arg;
 
 	// if we stored a topic in g_mqtt_request, then we found a matching callback, so use it.
-	if (g_mqtt_request.topic[0])
+	if (g_mqtt_request.topic[0] && !mqtt_drop_publish)
 	{
 		// note: data is NOT terminated (it may be binary...).
 		g_mqtt_request.received = data;
@@ -1060,7 +1128,9 @@ static void mqtt_incoming_data_cb(void* arg, const u8_t* data, u16_t len, u8_t f
 			char* cbtopic = callbacks[i]->topic;
 			if (!strncmp(g_mqtt_request.topic, cbtopic, strlen(cbtopic)))
 			{
-				MQTT_Post_Received(g_mqtt_request.topic, strlen(g_mqtt_request.topic), data, len);
+				mqtt_drop_publish = !MQTT_Post_ReceivedFragment(g_mqtt_request.topic,
+					strlen(g_mqtt_request.topic), data, len, mqtt_first_fragment, flags & MQTT_DATA_FLAG_LAST);
+				mqtt_first_fragment = false;
 				// if ANYONE is interested, store it.
 				break;
 				// note - callback must return 1 to say it ate the mqtt, else further processing can be performed.
@@ -1093,6 +1163,9 @@ int MQTT_process_received(){
 			g_mqtt_request_cb.receivedLen = datalen;
 			for (int i = 0; i < numCallbacks; i++)
 			{
+				if (callbacks[i] == NULL) {
+					continue;
+				}
 				char* cbtopic = callbacks[i]->topic;
 				if (!strncmp(topic, cbtopic, strlen(cbtopic)))
 				{
@@ -1123,8 +1196,18 @@ static void mqtt_incoming_publish_cb(void* arg, const char* topic, u32_t tot_len
 
 	// look for a callback with this URL and method, or HTTP_ANY
 	g_mqtt_request.topic[0] = '\0';
+	mqtt_first_fragment = true;
+	mqtt_drop_publish = tot_len >= sizeof(temp_data) ||
+		strlen(topic) >= sizeof(temp_topic) ||
+		strlen(topic) >= sizeof(g_mqtt_request.topic);
+	if (mqtt_drop_publish) {
+		return;
+	}
 	for (i = 0; i < numCallbacks; i++)
 	{
+		if (callbacks[i] == NULL) {
+			continue;
+		}
 		char* cbtopic = callbacks[i]->topic;
 		if (!strncmp(topic, cbtopic, strlen(cbtopic)))
 		{
@@ -1224,6 +1307,11 @@ static void mqtt_connection_cb(mqtt_client_t* client, void* arg, mqtt_connection
 	}
 	else {
 		addLogAdv(LOG_INFO, LOG_FEATURE_MQTT, "mqtt_connection_cb: Disconnected, reason: %d(%s)", status, get_callback_error(status));
+		mqtt_drop_publish = true;
+		if (mqtt_partial && MQTT_RX_Mutex_Take(100)) {
+			MQTT_DiscardPartial();
+			MQTT_RX_Mutex_Free();
+		}
 	}
 }
 
@@ -1973,6 +2061,9 @@ void MQTT_InitCallbacks() {
 	snprintf(cbtopicbase, sizeof(cbtopicbase), "homeassistant/");
 	snprintf(cbtopicsub, sizeof(cbtopicsub), "homeassistant/+");
 	MQTT_RegisterCallback(cbtopicbase, cbtopicsub, 8, onHassStatus);
+#if ENABLE_DRIVER_IR_PROXY
+	IR_Proxy_RegisterMQTTCallback();
+#endif
 }
  // initialise things MQTT
  // called from user_main

@@ -1263,6 +1263,8 @@ typedef enum channelType_e {
 #define PLATFORM_GPIO_MAX 48
 #elif PLATFORM_ARMINO
 #define PLATFORM_GPIO_MAX SOC_GPIO_NUM
+#elif PLATFORM_MT7687
+#define PLATFORM_GPIO_MAX 28
 #else
 #define PLATFORM_GPIO_MAX 29
 #endif

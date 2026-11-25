@@ -191,6 +191,13 @@
 #define LFS_BLOCKS_END 0x3FE000
 #define LFS_BLOCKS_MAX_LEN 0x100000
 
+#elif PLATFORM_MT7687
+
+#include "flash_map.h"
+#define LFS_BLOCKS_START FOTA_BASE
+#define LFS_BLOCKS_START_MIN FOTA_BASE
+#define LFS_BLOCKS_END FOTA_BASE + FOTA_LENGTH
+
 #else
 // TODO
 // start 0x1000 after OTA addr

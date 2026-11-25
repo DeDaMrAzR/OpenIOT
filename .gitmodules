@@ -100,3 +100,7 @@
 [submodule "sdk/OpenSV6X66"]
 	path = sdk/OpenSV6X66
 	url = https://github.com/DeDaMrAzR/OpenSV6X66.git
+[submodule "sdk/OpenMT7687"]
+	path = sdk/OpenMT7687
+	url = https://github.com/NonPIayerCharacter/OpenMT7687
+	branch = master

@@ -13,9 +13,13 @@
 #define START_ADR_OF_BK_PARTITION_OTA 0x132000
 #endif
 
-/// @brief Handle OTA request. Only used for Beken SDK.
-/// @param urlin 
+/// @brief Handle an OTA request.
+/// @param urlin
+#if PLATFORM_MT7687
+int otarequest(const char *urlin);
+#else
 void otarequest(const char *urlin);
+#endif
 
 
 /***** SDK independent code from this point. ******/

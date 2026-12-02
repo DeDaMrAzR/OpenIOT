@@ -114,6 +114,7 @@ set(OBKM_SRC
 	${OBK_SRCS}driver/drv_DCF77.c
 	${OBK_SRCS}libraries/obktime/obktime.c
 	${OBK_SRCS}driver/drv_timed_events.c
+	${OBK_SRCS}driver/drv_timers.c
 	${OBK_SRCS}driver/drv_openWeatherMap.c
 	${OBK_SRCS}driver/drv_pir.c
 	${OBK_SRCS}driver/drv_pixelAnim.c

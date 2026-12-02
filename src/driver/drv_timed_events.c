@@ -13,6 +13,7 @@
 #include "../hal/hal_ota.h"
 
 #include "drv_deviceclock.h"
+#include "drv_timers.h"
 
 #define M_PI   3.14159265358979323846264338327950288
 #define LOG_FEATURE LOG_FEATURE_NTP
@@ -221,6 +222,9 @@ void TIME_RunEventsForSecond(time_t runTime) {
 		}
 		e = e->next;
 	}
+#if ENABLE_DRIVER_TIMERS
+	Timers_RunClockSecond((unsigned int)runTime);
+#endif
 }
 #if ENABLE_TIME_SUNRISE_SUNSET && ENABLE_TIME_DST
 // in case a DST switch happens, we should change future events of sunset/sunrise, since this will be different after a switch
@@ -260,7 +264,11 @@ void TIME_RunEvents(unsigned int newTime, bool bTimeValid) {
 		clock_eventsTime = (time_t)newTime;
 		return;
 	}
-	if (clock_events) {
+	if (clock_events
+#if ENABLE_DRIVER_TIMERS
+		|| Timers_HasSchedules()
+#endif
+	) {
 		// NTP resynchronization could cause us to skip some seconds in some rare cases?
 		delta = (unsigned int)((time_t)newTime - clock_eventsTime);
 		// a large shift in time is not expected, so limit to a constant number of seconds

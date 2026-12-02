@@ -1030,6 +1030,10 @@ int HTTP_ProcessPacket(http_request_t *request)
 	if (http_checkUrlBase(urlStr, "ha_discovery"))
 		return http_fn_ha_discovery(request);
 #endif
+#if ENABLE_DRIVER_TIMERS
+	if (http_checkUrlBase(urlStr, "cfg_timers"))
+		return http_fn_cfg_timers(request);
+#endif
 	if (http_checkUrlBase(urlStr, "cfg"))
 		return http_fn_cfg(request);
 

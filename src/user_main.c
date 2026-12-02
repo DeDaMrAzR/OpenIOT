@@ -17,6 +17,7 @@
 
 // Commands register, execution API and cmd tokenizer
 #include "cmnds/cmd_public.h"
+#include "driver/drv_timers.h"
 
 // overall config variables for app - like ENABLE_LITTLEFS
 #include "obk_config.h"
@@ -1190,6 +1191,9 @@ void QuickTick(void* param)
 	Berry_RunThreads(g_deltaTimeMS);
 #endif
 	RepeatingEvents_RunUpdate(g_deltaTimeMS * 0.001f);
+#if ENABLE_DRIVER_TIMERS
+	Timers_RunQuickTick();
+#endif
 #ifndef OBK_DISABLE_ALL_DRIVERS
 	DRV_RunQuickTick();
 #endif

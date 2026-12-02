@@ -192,7 +192,7 @@ static commandResult_t CMD_LFS_Size(const void *context, const char *cmd, const 
         return CMD_RES_OK;
     }
 
-#if PLATFORM_ESPIDF || PLATFORM_RTL8720D || PLATFORM_BL602 || PLATFORM_ESP8266 || PLATFORM_REALTEK_NEW || PLATFORM_BL_NEW
+#if PLATFORM_ESPIDF || PLATFORM_RTL8720D || PLATFORM_BL602 || PLATFORM_ESP8266 || PLATFORM_REALTEK_NEW || PLATFORM_BL_NEW || (PLATFORM_BK7231N && !ENABLE_LFS_SPI)
 	ADDLOG_ERROR(LOG_FEATURE_CMD, PLATFORM_MCU_NAME" doesn't support changing LFS size");
 	return CMD_RES_ERROR;
 #endif
@@ -258,6 +258,13 @@ static commandResult_t CMD_LFS_Mount(const void *context, const char *cmd, const
 }
 
 static commandResult_t CMD_LFS_Format(const void *context, const char *cmd, const char *args, int cmdFlags){
+#if PLATFORM_BK7231N && !ENABLE_LFS_SPI
+	if (args && args[0]) {
+		ADDLOG_ERROR(LOG_FEATURE_CMD, "BK7231N user LittleFS has fixed size; use lfs_format without arguments");
+		return CMD_RES_ERROR;
+	}
+#endif
+
     if (lfs_initialised){
         release_lfs();
         ADDLOG_INFO(LOG_FEATURE_CMD, "LFS released size 0x%X", LFS_Size);

@@ -207,7 +207,11 @@ static int http_rest_post(http_request_t* request) {
 #endif
 		int r = 0;
 #if PLATFORM_BEKEN
+#if PLATFORM_BK7231N
+		r = http_rest_post_flash(request, START_ADR_OF_BK_PARTITION_OTA, BK7231N_OTA_END);
+#else
 		r = http_rest_post_flash(request, START_ADR_OF_BK_PARTITION_OTA, LFS_BLOCKS_END);
+#endif
 #elif PLATFORM_W600
 		r = http_rest_post_flash(request, -1, -1);
 #elif PLATFORM_W800
@@ -254,6 +258,11 @@ static int http_rest_post(http_request_t* request) {
 	// FIXME: this is beken (non-armino) only
 #if PLATFORM_BEKEN
 	if (!strcmp(request->url, "api/fsblock")) {
+#if PLATFORM_BK7231N && !ENABLE_LFS_SPI
+		if (request->contentLength != LFS_BLOCKS_DEFAULT_LEN) {
+			return http_rest_error(request, 400, "BK7231N filesystem image must be exactly 65536 bytes");
+		}
+#endif
 		if (lfs_present()) {
 			release_lfs();
 		}

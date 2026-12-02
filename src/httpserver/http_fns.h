@@ -20,6 +20,9 @@ int http_fn_cmd_tool(http_request_t* request);
 int http_fn_ha_cfg(http_request_t* request);
 int http_fn_ha_discovery(http_request_t* request);
 int http_fn_cfg(http_request_t* request);
+#if ENABLE_DRIVER_TIMERS
+int http_fn_cfg_timers(http_request_t* request);
+#endif
 int http_fn_cfg_pins(http_request_t* request);
 int http_fn_cfg_ping(http_request_t* request);
 int http_fn_index(http_request_t* request);

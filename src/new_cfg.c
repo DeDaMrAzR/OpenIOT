@@ -753,11 +753,15 @@ void CFG_SetLFS_Size(uint32_t value) {
 }
 
 uint32_t CFG_GetLFS_Size() {
+#if PLATFORM_BK7231N && !ENABLE_LFS_SPI
+	return LFS_BLOCKS_DEFAULT_LEN;
+#else
 	uint32_t size = g_cfg.LFS_Size;
 	if (size == 0){
 		size = LFS_BLOCKS_DEFAULT_LEN;
 	}
 	return size;
+#endif
 }
 // time to write log messages to lfs (0=disabled)
 uint8_t CFG_Get_log2lfs() {

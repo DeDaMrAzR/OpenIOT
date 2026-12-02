@@ -11,6 +11,7 @@
 #include "drv_local.h"
 #include "drv_ntp.h"
 #include "drv_deviceclock.h"
+#include "drv_timers.h"
 #include "drv_public.h"
 #include "drv_mdns.h"
 #include "drv_ssdp.h"
@@ -1639,6 +1640,22 @@ static driver_t g_drivers[] = {
 	NULL,                                    // onChannelChanged
 	NULL,                                    // onHassDiscovery
 	false,                                   // loaded
+	},
+#endif
+#if ENABLE_DRIVER_TIMERS
+	//drvdetail:{"name":"Timers",
+	//drvdetail:"title":"Countdown and weekly timers",
+	//drvdetail:"descr":"Eight volatile timer slots managed in Config -> Timers. Applying settings starts the driver; stopping it disables all slots. Calendar schedules use the device clock.",
+	//drvdetail:"requires":"ENABLE_DRIVER_TIMERS"}
+	{ "Timers",                             // Driver Name
+	Timers_Init,                            // Init
+	NULL,                                   // onEverySecond
+	NULL,                                   // appendInformationToHTTPIndexPage
+	NULL,                                   // runQuickTick (external common tick)
+	Timers_Stop,                            // stopFunction
+	NULL,                                   // onChannelChanged
+	NULL,                                   // onHassDiscovery
+	false,                                  // loaded
 	},
 #endif
 #if ENABLE_DRIVER_VKL060

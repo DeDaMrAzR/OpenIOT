@@ -848,5 +848,11 @@
 #endif
 
 
+
+// Optional software timer driver, selectable independently in the builder.
+#ifndef ENABLE_DRIVER_TIMERS
+#define ENABLE_DRIVER_TIMERS 0
+#endif
+
 // closing OBK_CONFIG_H
 #endif

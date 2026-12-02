@@ -6,6 +6,10 @@
 // Commands register, execution API and cmd tokenizer
 #include "../cmnds/cmd_public.h"
 #include "../cmnds/cmd_enums.h"
+#include "../driver/drv_timers.h"
+#if ENABLE_DRIVER_TIMERS
+static void TimerStatus_Active(http_request_t *request);
+#endif
 #include "../driver/drv_tuyaMCU.h"
 #include "../driver/drv_girierMCU.h"
 #include "../driver/drv_public.h"
@@ -880,6 +884,9 @@ int http_fn_index(http_request_t* request) {
 #endif
 
 	poststr(request, "</table>");
+#if ENABLE_DRIVER_TIMERS
+	TimerStatus_Active(request);
+#endif
 #ifndef OBK_DISABLE_ALL_DRIVERS
 	DRV_AppendInformationToHTTPIndexPage(request, false);
 #endif
@@ -3120,6 +3127,9 @@ int http_fn_cm(http_request_t* request) {
 int http_fn_cfg(http_request_t* request) {
 	http_setup(request, httpMimeTypeHTML);
 	http_html_start(request, "Config");
+#if ENABLE_DRIVER_TIMERS
+	postFormAction(request, "cfg_timers", "Timers");
+#endif
 	postFormAction(request, "cfg_pins", "Configure Module");
 #if ENABLE_HTTP_FLAGS
 	postFormAction(request, "cfg_generic", "Configure General/Flags");
@@ -3841,3 +3851,250 @@ int http_fn_other(http_request_t* request) {
 	poststr(request, NULL);
 	return 0;
 }
+
+#if ENABLE_DRIVER_TIMERS
+static const char *const timerDays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+
+static void TimerStatus_Describe(http_request_t *request, const timerSlotStatus_t *status) {
+	const timerSlotConfig_t *c = &status->config;
+	if (c->value) {
+		hprintf255(request, "Channel %i: ", c->channel);
+		poststr_escaped(request, (char *)CHANNEL_GetLabel(c->channel));
+		hprintf255(request, " &rarr; %s &middot; ", c->action == 0 ? "Off" : c->action == 1 ? "On" : "Toggle");
+	}
+	if (!c->enabled) {
+		poststr(request, c->value ? "Disabled / completed" : "Not configured &middot; Set up");
+	} else if (!Timers_IsOutput(c->channel)) {
+		poststr(request, "Output unavailable");
+	} else if (status->waitingForClock) {
+		poststr(request, "Schedule waiting for clock");
+	} else if (c->kind == 0) {
+		unsigned long seconds = status->remaining;
+		if (seconds >= 3600) {
+			hprintf255(request, "%luh %02lum %02lus remaining", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+		} else if (seconds >= 60) {
+			hprintf255(request, "%lum %02lus remaining", seconds / 60, seconds % 60);
+		} else {
+			hprintf255(request, "%lus remaining", seconds);
+		}
+	} else {
+		int day;
+		hprintf255(request, "%02lu:%02lu &middot; ", (unsigned long)(c->value / 3600),
+			(unsigned long)((c->value / 60) % 60));
+		for (day = 0; day < 7; day++) {
+			if (c->days & (1 << day)) {
+				hprintf255(request, "%s ", timerDays[day]);
+			}
+		}
+	}
+}
+
+static void TimerStatus_Active(http_request_t *request) {
+	int i;
+	bool opened = false;
+	for (i = 0; i < TIMER_SLOT_COUNT; i++) {
+		timerSlotStatus_t status;
+		if (!Timers_Get(i, &status)) {
+			if (opened) {
+				poststr(request, "</ul></div>");
+			}
+			poststr(request, "<p>Timer status unavailable.</p>");
+			return;
+		}
+		if (!status.config.enabled) {
+			continue;
+		}
+		if (!opened) {
+			poststr(request, "<div class='activeTimers'><h4><a href='cfg_timers'>Active timers</a></h4><ul>");
+			opened = true;
+		}
+		hprintf255(request, "<li><b>Timer %i</b> &middot; ", i + 1);
+		TimerStatus_Describe(request, &status);
+		poststr(request, "</li>");
+	}
+	if (opened) {
+		poststr(request, "</ul></div>");
+	}
+}
+
+static bool TimerForm_Number(const char *args, const char *name, unsigned int max, unsigned int *value) {
+	char text[16];
+	unsigned int number = 0;
+	int i, len = http_getRawArg(args, name, text, sizeof(text));
+	if (len <= 0 || len >= sizeof(text)) {
+		return false;
+	}
+	for (i = 0; text[i]; i++) {
+		if (text[i] < '0' || text[i] > '9' || number > max / 10
+			|| number * 10 + (unsigned int)(text[i] - '0') > max) {
+			return false;
+		}
+		number = number * 10 + (unsigned int)(text[i] - '0');
+	}
+	*value = number;
+	return true;
+}
+
+static const char *TimerForm_Save(http_request_t *request) {
+	char body[384], text[16];
+	unsigned int slot, kind, action, channel, delay = 0, unit = 1, hour = 0, minute = 0;
+	timerSlotConfig_t config;
+	int day;
+	if (!request->bodystart || request->contentLength <= 0
+		|| request->contentLength >= sizeof(body) || request->bodylen < request->contentLength) {
+		return "Incomplete or oversized timer form. Retry.";
+	}
+	memcpy(body, request->bodystart, request->contentLength);
+	body[request->contentLength] = 0;
+	if (!TimerForm_Number(body, "slot", TIMER_SLOT_COUNT - 1, &slot)) {
+		return "Invalid timer slot.";
+	}
+	if (http_getRawArg(body, "stop", text, sizeof(text))) {
+		timerSlotStatus_t status;
+		if (!Timers_Get((int)slot, &status)) {
+			return "Timer state is busy or unavailable. Retry.";
+		}
+		if (!status.config.enabled) {
+			return NULL;
+		}
+		status.config.enabled = 0;
+		return Timers_Set((int)slot, &status.config);
+	}
+	if (!TimerForm_Number(body, "kind", 1, &kind)
+		|| !TimerForm_Number(body, "action", 2, &action)
+		|| !TimerForm_Number(body, "channel", CHANNEL_MAX - 1, &channel)) {
+		return "Invalid timer form values.";
+	}
+	if (kind == 0) {
+		if (!TimerForm_Number(body, "delay", TIMER_MAX_DELAY, &delay)
+			|| !TimerForm_Number(body, "unit", 3600, &unit)
+			|| (unit != 1 && unit != 60 && unit != 3600)
+			|| delay == 0 || delay > TIMER_MAX_DELAY / unit) {
+			return "Enter a duration from one second to 31 days.";
+		}
+		delay *= unit;
+	} else if (!TimerForm_Number(body, "hour", 23, &hour)
+		|| !TimerForm_Number(body, "minute", 59, &minute)) {
+		return "Enter a schedule hour from 0 to 23 and minute from 0 to 59.";
+	}
+	memset(&config, 0, sizeof(config));
+	config.kind = (byte)kind;
+	config.action = (byte)action;
+	config.channel = (uint16_t)channel;
+	config.value = kind ? hour * 3600 + minute * 60 : delay;
+	config.enabled = http_getRawArg(body, "enabled", text, sizeof(text)) != 0;
+	for (day = 0; day < 7; day++) {
+		char name[3] = {'d', (char)('0' + day), 0};
+		if (http_getRawArg(body, name, text, sizeof(text))) {
+			config.days |= 1 << day;
+		}
+	}
+	return Timers_Set((int)slot, &config);
+}
+
+int http_fn_cfg_timers(http_request_t *request) {
+	const char *error = NULL;
+	bool saved = false;
+	int i, j;
+	if (request->method == HTTP_POST) {
+		error = TimerForm_Save(request);
+		saved = error == NULL;
+	}
+	http_setup(request, httpMimeTypeHTML);
+	http_html_start(request, "Timers");
+	poststr(request, "<style>.timerCards{padding:0}.timerCards .timerCard{margin:.6em 0;border:1px solid #47616e;"
+		"border-left:3px solid #1fa3ec;border-radius:.4em;background:#263e4b}.timerCards summary{padding:.8em;cursor:pointer}"
+		".timerCards .timerSummary{display:block;margin:.3em 0 0 1.2em;color:#b6d4e2;font-size:.9em}"
+		".timerCards .timerEditor{padding:.8em;border-top:1px solid #47616e}.timerCards .timerEditor fieldset{border:0;"
+		"padding:0;background:transparent;margin:.4em 0}.timerCards .timerActions{display:flex;gap:.5em;padding:0}"
+		".timerCards button{flex:1}.timerCards .timerStop{background:#455b68}</style>");
+	poststr(request, "<script>function timerType(s){var f=s.form,k=s.value;"
+		"f.querySelector('.timerDelay').style.display=k==0?'block':'none';"
+		"f.querySelector('.timerClock').style.display=k==1?'block':'none';"
+		"f.querySelector('.timerDelay').disabled=k!=0;f.querySelector('.timerClock').disabled=k!=1;}</script>");
+	poststr(request, "<p>Eight independent timer slots. Apply starts the Timers driver and starts or restarts an enabled countdown. "
+		"Schedules repeat on the selected weekdays using the device clock and timezone.</p>");
+	if (error) {
+		poststr(request, "<p><b>");
+		poststr_escaped(request, (char *)error);
+		poststr(request, "</b></p>");
+	} else if (saved) {
+		poststr(request, "<p>Timer saved.</p>");
+	}
+	poststr(request, "<p><a href='cfg_timers'>Refresh status</a> &middot; <a href='index'>Live timers on main page</a></p>");
+#if !ENABLE_CALENDAR_EVENTS
+	poststr(request, "<p>Calendar schedules are unavailable in this build. Countdown timers do not need a clock.</p>");
+#else
+	if (!TIME_IsTimeSynced()) {
+		poststr(request, "<p>Schedule clock: unavailable. Countdown timers do not need a clock.</p>");
+	} else {
+		hprintf255(request, "<p>Schedule clock: %02i:%02i:%02i (device timezone).</p>",
+			TIME_GetHour(), TIME_GetMinute(), TIME_GetSecond());
+	}
+#endif
+	poststr(request, "<p><b>All timers are cleared on reboot.</b> Countdown duration is limited to 31 days. "
+		"Select a relay, digital output or Toggle channel. Dimmer and sensor channels are not offered.</p>");
+	poststr(request, "<p>Select a timer to edit it. Status below is a snapshot; refresh for current values.</p><div class='timerCards'>");
+	for (i = 0; i < TIMER_SLOT_COUNT; i++) {
+		timerSlotStatus_t status;
+		timerSlotConfig_t *c = &status.config;
+		unsigned int duration, unit;
+		if (!Timers_Get(i, &status)) {
+			poststr(request, "<p>Timer state is busy or unavailable. Refresh to retry.</p>");
+			break;
+		}
+		hprintf255(request, "<details class='timerCard'><summary><b>Timer %i</b><span class='timerSummary'>", i + 1);
+		TimerStatus_Describe(request, &status);
+		poststr(request, "</span></summary><form class='timerEditor' method='post' action='cfg_timers'>");
+		hprintf255(request, "<input type='hidden' name='slot' value='%i'>", i);
+		hprintf255(request, "<label><input type='checkbox' name='enabled' value='1'%s> Enabled</label><br>",
+			c->enabled ? " checked" : "");
+		hprintf255(request, "<label>Type <select name='kind' onchange='timerType(this)'><option value='0'%s>Countdown</option>",
+			c->kind == 0 ? " selected" : "");
+#if ENABLE_CALENDAR_EVENTS
+		hprintf255(request, "<option value='1'%s>Schedule</option>", c->kind ? " selected" : "");
+#else
+		poststr(request, "<option value='1' disabled>Schedule (unavailable)</option>");
+#endif
+		poststr(request, "</select></label><br>");
+		poststr(request, "<label>Output/channel <select name='channel'>");
+		if (c->value && !Timers_IsOutput(c->channel)) {
+			hprintf255(request, "<option value='%i' selected>Channel %i unavailable</option>", c->channel, c->channel);
+		}
+		for (j = 0; j < CHANNEL_MAX; j++) {
+			if (Timers_IsOutput(j)) {
+				hprintf255(request, "<option value='%i'%s>Channel %i: ", j, j == c->channel ? " selected" : "", j);
+				poststr_escaped(request, (char *)CHANNEL_GetLabel(j));
+				poststr(request, "</option>");
+			}
+		}
+		poststr(request, "</select></label><br><label>Action <select name='action'>");
+		hprintf255(request, "<option value='0'%s>Off</option><option value='1'%s>On</option>"
+			"<option value='2'%s>Toggle</option></select></label><br>",
+			c->action == 0 ? " selected" : "", c->action == 1 ? " selected" : "", c->action == 2 ? " selected" : "");
+		duration = c->kind == 0 && c->value ? c->value : 60;
+		unit = duration % 3600 == 0 ? 3600 : duration % 60 == 0 ? 60 : 1;
+		hprintf255(request, "<fieldset class='timerDelay' style='display:%s'%s><label>After <input type='number' name='delay' min='1' max='%lu' value='%u'></label>",
+			c->kind == 0 ? "block" : "none", c->kind ? " disabled" : "", (unsigned long)TIMER_MAX_DELAY, duration / unit);
+		hprintf255(request, "<select name='unit'><option value='1'%s>seconds</option><option value='60'%s>minutes</option>",
+			unit == 1 ? " selected" : "", unit == 60 ? " selected" : "");
+		hprintf255(request, "<option value='3600'%s>hours</option></select></fieldset>", unit == 3600 ? " selected" : "");
+		hprintf255(request, "<fieldset class='timerClock' style='display:%s'%s>",
+			c->kind ? "block" : "none", c->kind ? "" : " disabled");
+		hprintf255(request, "<label>Schedule hour <input type='number' name='hour' min='0' max='23' value='%lu'></label> "
+			"<label>Minute <input type='number' name='minute' min='0' max='59' value='%lu'></label><br>",
+			(unsigned long)(c->kind ? c->value / 3600 : 0), (unsigned long)(c->kind ? (c->value / 60) % 60 : 0));
+		for (j = 0; j < 7; j++) {
+			hprintf255(request, "<label><input type='checkbox' name='d%i' value='1'%s>%s</label> ",
+				j, ((c->days ? c->days : 127) & (1 << j)) ? " checked" : "", timerDays[j]);
+		}
+		poststr(request, "</fieldset><div class='timerActions'><button type='submit'>Apply</button> "
+			"<button class='timerStop' type='submit' name='stop' value='1' formnovalidate>Stop</button></div></form></details>");
+	}
+	poststr(request, "</div>");
+	poststr(request, htmlFooterReturnToCfgOrMainPage);
+	http_html_end(request);
+	poststr(request, NULL);
+	return 0;
+}
+#endif

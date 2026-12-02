@@ -39,3 +39,5 @@
 #
 # patch -p 1 -d sdk/OpenBK7231N < platforms/BK7231N/my_change.diff
 
+
+python3 platforms/BK7231N/lfs64_build.py configure normal || exit $?

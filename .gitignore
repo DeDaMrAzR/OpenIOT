@@ -36,6 +36,7 @@ configMemory.bin
 .DS_Store
 
 # MSVC
+/Release/
 enc_temp_folder/**
 
 *.su

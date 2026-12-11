@@ -25,7 +25,6 @@ Although this repository is named `OpenBK7231T_App`, it has evolved into a multi
 -   [W600](https://www.elektroda.com/rtvforum/viewtopic.php?p=20252619#20252619) (WinnerMicro chip), W601 ([WIS600, ESP-01W](https://www.elektroda.com/rtvforum/topic3950611.html), [TW-02](https://www.elektroda.com/rtvforum/viewtopic.php?p=20239610#20239610), [TW-03](https://www.elektroda.com/rtvforum/topic3929601.html), etc)
 -   [T6605](https://www.elektroda.com/rtvforum/viewtopic.php?p=21721681#21721681) Flash as WinnerMicro W600
 -   [LN882H](https://www.elektroda.com/rtvforum/topic4027545.html) by Lightning Semi - [datasheet](https://www.elektroda.com/rtvforum/topic4027545.html), see [flashing how-to](https://www.elektroda.com/rtvforum/topic4028087.html), see [sample device teardown and flashing](https://www.elektroda.com/rtvforum/topic4032240.html), see [new flash tool](https://www.elektroda.com/rtvforum/topic4045532.html), see [dev board](https://www.elektroda.com/rtvforum/topic4050274.html)
--   Windows, via [simulator](https://www.elektroda.com/rtvforum/topic4046056.html)
 -   ESP32 (original), ESP32-S2, ESP32-S3, ESP32-C2, ESP32-C3, ESP32-C5, ESP32-C6, ESP32-C61 [development topic](https://www.elektroda.com/rtvforum/topic4074860.html))
 -   ESP8266/ESP8285 (1MB variant without OTA, 2MB or more with OTA)
 -   RTL8711AM (Ameba1 family, with SDRAM only. Can't be flashed via UART, only JTAG or SPI) (eg [WRG1](https://developer.tuya.com/en/docs/iot/wrg1-datasheet?id=K97rig6mscj8e), see [development thread](https://www.elektroda.com/rtvforum/viewtopic.php?p=21452754#21452754))
@@ -120,7 +119,6 @@ OpenBeken features:
 -   Sensors: DHT11, DHT12, DHT21, DHT22, AHT10, AHT2X, AHT3X, SHT3X, CHT83XX, DS18B20, BMP280, BME280, BME680
 -   Can draw customizable charts directly on device, see [tutorial](https://www.elektroda.com/rtvforum/topic4075289.html)
 -   Berry scripting option (not enabled by default)
--   Can run on Windows with device simulator/schematic drawer, see [tutorial](https://www.elektroda.com/rtvforum/topic4046056.html)
 -   Per-platform code build [self-checks](https://www.elektroda.com/rtvforum/topic4109775.html)
 -   Full conversion for Tuya Matter devices [example1](https://www.elektroda.com/rtvforum/topic4074263.html), [example2](https://www.elektroda.com/rtvforum/topic4106753.html)
 -   and much more
@@ -136,7 +134,6 @@ OpenBeken supports [online builds](https://www.elektroda.com/rtvforum/viewtopic.
 -   online builds system [guide](https://www.elektroda.com/rtvforum/viewtopic.php?p=20946719#20946719)
 -   how to [create custom OBK driver](https://www.elektroda.com/rtvforum/topic4056286.html)
 -   how to [analyze unknown protocol with Salae logic analyzer](https://www.elektroda.com/rtvforum/topic4035491.html)
--   OBK [simulator short presentation](https://www.elektroda.com/rtvforum/topic4046056.html)
 -   how to [make changes to SDK during (automated) build process](https://www.elektroda.com/rtvforum/topic4081556.html)
 
 # Flashing

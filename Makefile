@@ -903,9 +903,6 @@ OpenBK7236: prebuild_OpenBK7236
 	cp sdk/OpenBK7239N/build/bk7236/BK7236/package/all-app.bin output/$(APP_VERSION)/OpenBK7236_QIO_$(APP_VERSION).bin
 	cp sdk/OpenBK7239N/build/bk7236/BK7236/package/app_pack.rbl output/$(APP_VERSION)/OpenBK7236_${APP_VERSION}.rbl
 
-# Add custom Makefile if required
--include custom.mk
-
 # clean .o files and output directory
 .PHONY: clean
 clean: 

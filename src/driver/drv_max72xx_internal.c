@@ -60,7 +60,6 @@ void PORT_shiftOut(int dataPin, int clockPin, int bitOrder, int val, int totalBy
 	}
 }
 
-void SIM_SetMAX7219Pixels(byte *data, int size);
 void MAX72XX_spiTransfer(max72XX_t *led, int adddr, unsigned char opcode, byte datta) {
 	if (led == 0) {
 		return;
@@ -80,9 +79,6 @@ void MAX72XX_spiTransfer(max72XX_t *led, int adddr, unsigned char opcode, byte d
 	MAX72XX_DELAY
 	for (i = maxbytes; i > 0; i--)
 		PORT_shiftOut(led->port_mosi, led->port_clk, MSBFIRST, led->spidata[i - 1], 1);
-#if WINDOWS && !LINUX
-	SIM_SetMAX7219Pixels(led->led_status, led->maxDevices);
-#endif
 	MAX72XX_DELAY
 	HAL_PIN_SetOutputValue(led->port_cs, HIGH);
 }

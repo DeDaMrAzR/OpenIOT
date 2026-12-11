@@ -15,7 +15,6 @@ set(OBKM_SRC
 	${OBK_SRCS}cmnds/cmd_repeatingEvents.c
 	${OBK_SRCS}cmnds/cmd_send.c
 	${OBK_SRCS}cmnds/cmd_script.c
-	${OBK_SRCS}cmnds/cmd_simulatorOnly.c
 	${OBK_SRCS}cmnds/cmd_tasmota.c
 	${OBK_SRCS}cmnds/cmd_tcp.c
 	${OBK_SRCS}cmnds/cmd_test.c
@@ -168,7 +167,6 @@ set(OBKM_SRC
 	${OBK_SRCS}i2c/drv_i2c_mcp23017.c
 	${OBK_SRCS}i2c/drv_i2c_tc74.c
 
-#	${OBK_SRCS}driver/drv_test_charts.c
 )
 
 

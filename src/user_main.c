@@ -1193,9 +1193,6 @@ void QuickTick(void* param)
 #ifndef OBK_DISABLE_ALL_DRIVERS
 	DRV_RunQuickTick();
 #endif
-#ifdef WINDOWS
-	NewTuyaMCUSimulator_RunQuickTick(g_deltaTimeMS);
-#endif
 	CMD_RunUartCmndIfRequired();
 
 	// process received messages here..
@@ -1418,14 +1415,10 @@ void Main_Init_BeforeDelay_Unsafe(bool bAutoRunScripts) {
 	// so ALL commands expected in autoexec.bat should have been registered by now...
 	// but DON't run autoexec if we have had 2+ boot failures
 	CMD_Init_Early();
-#if WINDOWS
-	CMD_InitSimulatorOnlyCommands();
-#else
 	HAL_RegisterPlatformSpecificCommands();
 #if ENABLE_BT_PROXY
 	extern void HAL_BTProxy_RegisterCommands();
 	HAL_BTProxy_RegisterCommands();
-#endif
 #endif
 
 	/* Automatic disable of PIN MONITOR after reboot */
@@ -1687,17 +1680,6 @@ void Main_Init_After_Delay()
 	// Now CFG flash is ininitialized, immediatley check
 	// if we want startup log to be saved to LFS
 	g_log2lfs = LOG2LFS_SECONDS(CFG_Get_log2lfs());
-#if WINDOWS
-	// don't run log2lfs in selfTestMode  - it will kill LFS while
-	// log2lfs uses LFS
-	extern int g_selfTestsMode;
-	if ( g_selfTestsMode != 0) g_log2lfs = 0;
-	// uncomment for testing on Simulator: set to log first 20 seconds
-/*
-	else
-		if (g_log2lfs == 0) g_log2lfs = 20;
-*/
-#endif
 	if (g_log2lfs > 0) initLog2LFS();
 //	bk_printf("g_log2lfs=%i\r\n", g_log2lfs);
 #endif

@@ -26,7 +26,7 @@
 #if !PLATFORM_TXW81X
 #include <inttypes.h>
 #else
-#include "../win32/stubs/win_inttypes.h"
+#include "txw81x_inttypes.h"
 #endif
 
 #ifndef LFS_NO_MALLOC

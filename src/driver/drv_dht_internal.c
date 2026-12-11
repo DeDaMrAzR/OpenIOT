@@ -254,13 +254,6 @@ bool DHT_read(dht_t *dht, bool force) {
 	}
 	dht->_lastreadtime = currenttime;
 
-#if WINDOWS
-	bool SIM_ReadDHT11(int pin, byte *data);
-
-	dht->_lastresult = true;
-
-	return SIM_ReadDHT11(dht->_pin, data);
-#endif
 	// Reset 40 bits of received data to zero.
 	data[0] = data[1] = data[2] = data[3] = data[4] = 0;
 

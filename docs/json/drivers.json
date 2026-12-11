@@ -126,13 +126,6 @@
     "define": "Enabled by defining \"<b>ENABLE_DRIVER_WIDGET</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
   },
   {
-    "name": "TestCharts",
-    "title": "TODO",
-    "descr": "Development only driver - a sample of chart generation with chart.js.",
-    "requires": "",
-    "define": "Enabled by defining \"<b>WINDOWS</b>\" for your platform in [obk_config.h](https://github.com/openshwprojects/OpenBK7231T_App/blob/main/src/obk_config.h) "
-  },
-  {
     "name": "Charts",
     "title": "TODO",
     "descr": "Charts driver allows you to create a customizable chart directly on your device. See [tutorial](https://www.elektroda.com/rtvforum/topic4075289.html).",

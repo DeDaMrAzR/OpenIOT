@@ -1053,15 +1053,6 @@
     "examples": ""
   },
   {
-    "name": "ExitSimulator",
-    "args": "",
-    "descr": "[SIMULATOR ONLY] Exits the application instance",
-    "fn": "CMD_ExitSimulator",
-    "file": "cmnds/cmd_simulatorOnly.c",
-    "requires": "",
-    "examples": ""
-  },
-  {
     "name": "fakeTuyaPacket",
     "args": "[HexString]",
     "descr": "This simulates packet being sent from TuyaMCU to our OBK device.",
@@ -3137,15 +3128,6 @@
     "descr": "Simons Special Test",
     "fn": "CMD_SimonTest",
     "file": "cmnds/cmd_test.c",
-    "requires": "",
-    "examples": ""
-  },
-  {
-    "name": "SimSaveArgs",
-    "args": "",
-    "descr": "Internal usage only. Command for OBK self-test in Simulator",
-    "fn": "CMD_SelfTest_SaveArgs",
-    "file": "selftest/selftest_cfg_via_http.c",
     "requires": "",
     "examples": ""
   },

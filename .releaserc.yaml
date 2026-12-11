@@ -208,7 +208,6 @@ generateNotes:
         | LN8825B        | OTA Update | [OpenLN8825_{{version}}_ota.img]({{host}}/{{owner}}/{{repository}}/releases/download/{{version}}/OpenLN8825_{{version}}_ota.img)                   |
         | GD32VW553      | UART Flash | [OpenGD32VW553_{{version}}.bin]({{host}}/{{owner}}/{{repository}}/releases/download/{{version}}/OpenGD32VW553_{{version}}.bin)                       |
         | GD32VW553      | OTA Update | [OpenGD32VW553_{{version}}_ota.img]({{host}}/{{owner}}/{{repository}}/releases/download/{{version}}/OpenGD32VW553_{{version}}_ota.img)               |
-        | Win32          |            | [obkSimulator_{{version}}.zip]({{host}}/{{owner}}/{{repository}}/releases/download/{{version}}/obkSimulator_{{version}}.zip)                       |
 
 
         CCtr Flash = Tuya cloud Cutter flash
@@ -279,7 +278,6 @@ publish:
       - path: "output/**/OpenGD32*"
       - path: "output/**/OpenTXW*"
       - path: "output/**/OpenRDA*"
-      - path: "output/**/obkSimulator*"
 
 success:
   - "@semantic-release/github"

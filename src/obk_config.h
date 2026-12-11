@@ -143,14 +143,6 @@
 
 #elif WINDOWS
 
-#if LINUX
-
-#else
-
-#define ENABLE_SDL_WINDOW						1
-
-#endif
-
 #define ENABLE_DRIVER_TCA9554					1
 #define ENABLE_DRIVER_PINMUTEX					1
 #define ENABLE_DRIVER_TESTSPIFLASH				1

@@ -358,22 +358,6 @@ static driver_t g_drivers[] = {
 	false,                                   // loaded
 	},
 #endif
-#if WINDOWS
-	//drvdetail:{"name":"TestCharts",
-	//drvdetail:"title":"TODO",
-	//drvdetail:"descr":"Development only driver - a sample of chart generation with chart.js.",
-	//drvdetail:"requires":""}
-	{ "TestCharts",                          // Driver Name
-	NULL,                                    // Init
-	NULL,                                    // onEverySecond
-	DRV_Test_Charts_AddToHtmlPage,           // appendInformationToHTTPIndexPage
-	NULL,                                    // runQuickTick
-	NULL,                                    // stopFunction
-	NULL,                                    // onChannelChanged
-	NULL,                                    // onHassDiscovery
-	false,                                   // loaded
-	},
-#endif
 #if ENABLE_DRIVER_CHARTS
 	//drvdetail:{"name":"Charts",
 	//drvdetail:"title":"TODO",

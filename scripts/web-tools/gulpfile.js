@@ -6,7 +6,8 @@ const path = require("path");
 const fs = require("fs");
 const readline = require("readline");
 
-const destination = "new_http.c";
+const httpServerDir = path.resolve(__dirname, "../../src/httpserver");
+const destination = path.join(httpServerDir, "new_http.c");
 
 function dumpFileSize() {
   return through.obj(function (file, enc, cb) {
@@ -33,21 +34,19 @@ function generateCode(field_name, is_script) {
       const suffix = is_script ? "</script>" : "</style>";
       output = `const char ${field_name}[] = "${prefix}${output}${suffix}";`;
 
-      const target_path = path.join(path.dirname(file.path), destination);
-      //console.log(`Updated ${target_path}`);
-
       const rl = readline.createInterface({
-        input: fs.createReadStream(target_path),
+        input: fs.createReadStream(destination),
         crlfDelay: Infinity,
       });
 
       const merged_contents = [];
-      const marker_start = `//region_start ${field_name}`;
-      const marker_end = `//region_end ${field_name}`;
+      const marker_start = `// region_start ${field_name}`;
+      const marker_end = `// region_end ${field_name}`;
       let region_state = 0;
 
       rl.on("line", (line) => {
-        if (line.trim() === marker_start) {
+        const marker = line.trim().replace(/^\/\/\s*/, "// ");
+        if (marker === marker_start) {
           region_state = 1;
           merged_contents.push(marker_start);
           merged_contents.push(output);
@@ -55,7 +54,7 @@ function generateCode(field_name, is_script) {
         } else {
           //Skip all existing content lines till region ends
           if (region_state === 1) {
-            if (line.trim() === marker_end) {
+            if (marker === marker_end) {
               region_state = 2;
             }
           } else {
@@ -78,7 +77,7 @@ function generateCode(field_name, is_script) {
           cb(`Ending marker "${marker_end}" was not found.`, file);
         } else {
           fs.writeFile(
-            target_path,
+            destination,
             merged_contents.join("\r\n"),
             "utf8",
             (err) => {
@@ -97,7 +96,7 @@ function generateCode(field_name, is_script) {
 
 function minifyJs() {
   return gulp
-    .src("./src/httpserver/script.js")
+    .src("script.js", { cwd: httpServerDir })
     .pipe(dumpFileSize())
     .pipe(uglify())
     .pipe(generateCode("pageScript", true));
@@ -105,7 +104,7 @@ function minifyJs() {
 
 function minifyHassDiscoveryJs() {
   return gulp
-    .src("./src/httpserver/script_ha_discovery.js")
+    .src("script_ha_discovery.js", { cwd: httpServerDir })
     .pipe(dumpFileSize())
     .pipe(uglify())
     .pipe(generateCode("ha_discovery_script", true));
@@ -113,7 +112,7 @@ function minifyHassDiscoveryJs() {
 
 function minifyCss() {
   return gulp
-    .src("./src/httpserver/style.css")
+    .src("style.css", { cwd: httpServerDir })
     .pipe(dumpFileSize())
     .pipe(cssnano())
     .pipe(generateCode("htmlHeadStyle", false));

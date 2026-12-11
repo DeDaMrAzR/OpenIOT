@@ -5,14 +5,17 @@
 Any editor can be used for editing. However, the repository does have settings to ensure consistent formatting when using [Visual Code](https://code.visualstudio.com/). For other editors, please use `tab` instead of `spaces` with `tabSize` of `4` for indentation.
 `.clang-format` provides consistent formatting for other editors and can be used by the command line `clang-format` tool to format a file with `clang-format -i <filename>`.
 
-## Nodejs
+## Web tools
 
-You would need `nodejs` if you plan on making JavaScript/styling changes. This is to run `gulp` tasks and more things in future.
+Install [Node.js](https://nodejs.org/en/). Run these commands from the repository root.
 
-- Install [nodejs](https://nodejs.org/en/).
-- Run `npm install` at the root folder to install dev packages.
+```sh
+npm --prefix scripts/web-tools ci
+npm --prefix scripts/web-tools run build
+npm --prefix scripts/web-tools run getcommands
+```
 
-Gulp tasks should automatically appear in Explore pane in Visual Code. They can also be invoked from console by running `gulp`.
+Run `build` after editing the JavaScript or CSS in `src/httpserver` to regenerate the embedded fields in `src/httpserver/new_http.c`. Run `getcommands` to regenerate the command and driver documentation.
 
 # Building
 A Docker-ized build environment can be used to perform these builds. Instructions for doing so are [available here](../docker/README.md).

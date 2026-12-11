@@ -1058,9 +1058,9 @@ int HTTP_ProcessPacket(http_request_t *request)
 NOTE:
 
 The following fields should not be manually edited.
-Instead, edit the script/css files in this folder and then re-generate the fields by running gulp.
-Gulp tasks should automatically appear in Visual Code or can be invoked from console.
-See https://github.com/openshwprojects/OpenBK7231T_App/blob/main/BUILDING.md for gulp setup.
+Edit the JavaScript or CSS files in this folder, then run
+npm --prefix scripts/web-tools run build from the repository root.
+See docs/BUILDING.md for web tools setup.
 */
 
 // region_start htmlHeadStyle

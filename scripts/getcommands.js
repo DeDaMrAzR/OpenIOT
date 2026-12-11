@@ -1,4 +1,7 @@
 let fs = require('fs');
+const path = require('path');
+
+process.chdir(path.resolve(__dirname, '..'));
 
 let commands = [];
 let cmdindex = {};	// name -> [cmd docs...], keeps duplicates/variants

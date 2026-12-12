@@ -12,6 +12,9 @@
 #include "../cmnds/cmd_public.h"
 #include "../hal/hal_wifi.h"
 #include "../driver/drv_public.h"
+#if ENABLE_DRIVER_IR_PROXY
+#include "../driver/drv_local.h"
+#endif
 //#include "../driver/drv_ntp.h"
 #include "../driver/drv_deviceclock.h"
 #include "../driver/drv_tuyaMCU.h"

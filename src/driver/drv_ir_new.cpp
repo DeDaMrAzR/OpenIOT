@@ -1229,7 +1229,7 @@ extern "C" void DRV_IR_RunFrame() {
 				}
 
 				if (results.decode_type != decode_type_t::UNKNOWN) {
-					snprintf(out, sizeof(out), "%X", (unsigned int)results.command);
+					snprintf(out, sizeof(out), "%X", results.command);
 					int tgType = 0;
 					switch (results.decode_type)
 					{
